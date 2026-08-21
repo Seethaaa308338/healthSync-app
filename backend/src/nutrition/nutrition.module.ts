@@ -18,5 +18,6 @@ import {
   ],
   controllers: [NutritionController],
   providers: [NutritionService],
+  exports: [NutritionService],
 })
-export class NutritionModule {}
+export class NutritionModule{}
