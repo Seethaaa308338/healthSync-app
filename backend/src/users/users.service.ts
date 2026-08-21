@@ -1,0 +1,68 @@
+import {
+  ConflictException,
+  Injectable,
+  UnauthorizedException,
+} from '@nestjs/common';
+import { InjectModel } from '@nestjs/mongoose';
+import * as bcrypt from 'bcrypt';
+import { Model } from 'mongoose';
+import { LoginDto, RegisterDto } from './users.dto';
+import { User, UserDocument } from './user.schema';
+
+@Injectable()
+export class UsersService {
+  constructor(
+    @InjectModel(User.name)
+    private readonly userModel: Model<UserDocument>,
+  ) {}
+
+  async register(registerDto: RegisterDto) {
+    const existingUser = await this.userModel.findOne({
+      email: registerDto.email,
+    });
+
+    if (existingUser) {
+      throw new ConflictException('Email is already registered');
+    }
+
+    const passwordHash = await bcrypt.hash(registerDto.password, 10);
+
+    const user = await this.userModel.create({
+      name: registerDto.name,
+      email: registerDto.email,
+      passwordHash,
+    });
+
+    return this.publicUser(user);
+  }
+
+  async login(loginDto: LoginDto) {
+    const user = await this.userModel.findOne({
+      email: loginDto.email,
+    });
+
+    if (!user) {
+      throw new UnauthorizedException('Invalid email or password');
+    }
+
+    const passwordMatches = await bcrypt.compare(
+      loginDto.password,
+      user.passwordHash,
+    );
+
+    if (!passwordMatches) {
+      throw new UnauthorizedException('Invalid email or password');
+    }
+
+    return this.publicUser(user);
+  }
+
+  private publicUser(user: UserDocument) {
+    return {
+      id: user._id,
+      name: user.name,
+      email: user.email,
+      healthGoal: user.healthGoal,
+    };
+  }
+}
