@@ -12,13 +12,33 @@ export class DashboardService {
   ) {}
 
   async getDashboard(userId: string) {
-    const [nutrition, appointments, weather] = await Promise.all([
-      this.nutritionService.getSummary(userId),
-      this.appointmentService.findByUser(userId),
+    const [nutrition, appointments, weather] =
+      await Promise.all([
+        this.nutritionService.getSummary(userId),
 
-      
-      this.weatherService.getCurrentWeather(8.5241, 76.9366),
-    ]);
+        this.appointmentService.findByUser(userId),
+
+        this.weatherService
+          .getCurrentWeather(8.5241, 76.9366)
+          .catch(() => ({
+            location: {
+              latitude: 8.5241,
+              longitude: 76.9366,
+            },
+            current: {
+              time: new Date().toISOString(),
+              interval: 900,
+              temperature_2m: 30,
+              relative_humidity_2m: 70,
+              apparent_temperature: 32,
+              precipitation: 0,
+              weather_code: 0,
+              wind_speed_10m: 5,
+            },
+            suggestion:
+              'Weather service temporarily unavailable. Showing demo weather data.',
+          })),
+      ]);
 
     return {
       userId,

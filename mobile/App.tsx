@@ -10,11 +10,30 @@ import {
 } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 
-import NutritionScreen from './screens/NutritionScreen';
 import AppointmentsScreen from './screens/AppointmentsScreen';
-import LoginScreen from './screens/LoginScreen';
+import LoginScreen, { LoggedInUser } from './screens/LoginScreen';
+import NutritionScreen from './screens/NutritionScreen';
+import ProfileScreen from './screens/ProfileScreen';
 
 const API_URL = 'http://10.0.2.2:3000';
+
+const getGreeting = () => {
+  const hour = new Date().getHours();
+
+  if (hour < 12) {
+    return 'Good morning';
+  }
+
+  if (hour < 17) {
+    return 'Good afternoon';
+  }
+
+  if (hour < 21) {
+    return 'Good evening';
+  }
+
+  return 'Hello';
+};
 
 type DashboardData = {
   today: {
@@ -34,14 +53,14 @@ type DashboardData = {
     doctorName: string;
     clinicName: string;
     reason: string;
+    appointmentDate?: string;
   } | null;
 
-  weather: {
+  weather?: {
     current: {
       temperature_2m: number;
       apparent_temperature: number;
       relative_humidity_2m: number;
-      precipitation: number;
       wind_speed_10m: number;
     };
     suggestion: string;
@@ -49,61 +68,87 @@ type DashboardData = {
 };
 
 export default function App() {
-  const [dashboard, setDashboard] = useState<DashboardData | null>(null);
-  const [loading, setLoading] = useState(true);
+  const [dashboard, setDashboard] =
+    useState<DashboardData | null>(null);
+
+  const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
 
   const [showNutrition, setShowNutrition] = useState(false);
   const [showAppointments, setShowAppointments] = useState(false);
+  const [showProfile, setShowProfile] = useState(false);
 
-  const [userId, setUserId] = useState<string | null>(null);
-  const [userName, setUserName] = useState('');
+  const [user, setUser] = useState<LoggedInUser | null>(null);
 
-  const handleLogout = () => {
-    setUserId(null);
-    setUserName('');
+  useEffect(() => {
+    if (!user) {
+      setDashboard(null);
+      setLoading(false);
+      return;
+    }
+
+    const loadDashboard = async () => {
+      setLoading(true);
+      setError('');
+
+      try {
+        const response = await fetch(
+          `${API_URL}/dashboard/${user.id}`,
+        );
+
+        if (!response.ok) {
+          throw new Error('Could not load dashboard');
+        }
+
+        const data = await response.json();
+        setDashboard(data);
+      } catch {
+        setError('Could not connect to the backend');
+      } finally {
+        setLoading(false);
+      }
+    };
+
+    loadDashboard();
+  }, [user, showNutrition, showAppointments]);
+
+  const handleLogin = (loggedInUser: LoggedInUser) => {
+    setUser(loggedInUser);
     setDashboard(null);
+    setShowProfile(false);
     setShowNutrition(false);
     setShowAppointments(false);
     setError('');
   };
 
-  useEffect(() => {
-    if (!userId) {
-      setLoading(false);
-      return;
-    }
-
-    setLoading(true);
+  const handleLogout = () => {
+    setUser(null);
+    setDashboard(null);
+    setShowProfile(false);
+    setShowNutrition(false);
+    setShowAppointments(false);
     setError('');
+  };
 
-    fetch(`${API_URL}/dashboard/${userId}`)
-      .then((response) => {
-        if (!response.ok) {
-          throw new Error('Could not load dashboard');
-        }
+  if (!user) {
+    return <LoginScreen onLogin={handleLogin} />;
+  }
 
-        return response.json();
-      })
-      .then((data) => {
-        setDashboard(data);
-      })
-      .catch(() => {
-        setError('Could not connect to the backend');
-      })
-      .finally(() => {
-        setLoading(false);
-      });
-  }, [userId, showAppointments, showNutrition]);
-
-  if (!userId) {
+  if (showProfile) {
     return (
-      <LoginScreen
-        onLogin={(id, name) => {
-          setUserId(id);
-          setUserName(name);
-        }}
-      />
+      <SafeAreaView style={styles.container}>
+        <ProfileScreen
+          userName={user.name}
+          email={user.email}
+          age={user.age}
+          gender={user.gender}
+          weight={user.weight}
+          height={user.height}
+          healthGoal={user.healthGoal}
+          onBack={() => setShowProfile(false)}
+          onLogout={handleLogout}
+        />
+      </SafeAreaView>
     );
   }
 
@@ -111,7 +156,7 @@ export default function App() {
     return (
       <SafeAreaView style={styles.container}>
         <NutritionScreen
-          userId={userId}
+          userId={user.id}
           onBack={() => setShowNutrition(false)}
         />
       </SafeAreaView>
@@ -122,14 +167,14 @@ export default function App() {
     return (
       <SafeAreaView style={styles.container}>
         <AppointmentsScreen
-          userId={userId}
+          userId={user.id}
           onBack={() => setShowAppointments(false)}
         />
       </SafeAreaView>
     );
   }
 
-  if (loading) {
+  if (loading || !dashboard) {
     return (
       <SafeAreaView style={styles.center}>
         <ActivityIndicator size="large" color="#0C7C69" />
@@ -152,34 +197,83 @@ export default function App() {
       <StatusBar style="dark" />
 
       <ScrollView>
-        <Text style={styles.logo}>HEALTHSYNC</Text>
+        <View style={styles.topRow}>
+          <Text style={styles.logo}>HEALTHSYNC</Text>
+
+          <Pressable
+            style={styles.profileIcon}
+            onPress={() => setShowProfile(true)}
+          >
+            <Text style={styles.profileIconText}>
+              {user.name
+                ? user.name.charAt(0).toUpperCase()
+                : 'U'}
+            </Text>
+          </Pressable>
+        </View>
 
         <Text style={styles.heading}>
-          {getGreeting()} {userName} 👋
+          {getGreeting()} {user.name || 'there'} 👋
         </Text>
 
         <Text style={styles.subtitle}>
           Your health information in one place.
         </Text>
 
-        <Pressable style={styles.logoutButton} onPress={handleLogout}>
-          <Text style={styles.logoutText}>Log out</Text>
-        </Pressable>
-
         <View style={styles.scoreCard}>
           <Text style={styles.cardLabel}>TODAY’S WELLNESS</Text>
+
           <Text style={styles.score}>Good progress</Text>
+
           <Text style={styles.whiteText}>
             Keep building healthy habits.
           </Text>
         </View>
 
-        <Text style={styles.sectionTitle}>LOCAL WEATHER</Text>
+        <View style={styles.quickActions}>
+          <Pressable
+            style={styles.actionCard}
+            onPress={() => setShowNutrition(true)}
+          >
+            <Text style={styles.actionIcon}>🍽️</Text>
 
-        <View style={styles.weatherCard}>
-          {dashboard?.weather ? (
-            <>
-              <Text style={styles.weatherTemperature}>
+            <Text style={styles.actionTitle}>
+              Track nutrition
+            </Text>
+
+            <Text style={styles.actionSubtitle}>
+              Log your meals
+            </Text>
+          </Pressable>
+
+          <Pressable
+            style={styles.actionCard}
+            onPress={() => setShowAppointments(true)}
+          >
+            <Text style={styles.actionIcon}>📅</Text>
+
+            <Text style={styles.actionTitle}>
+              Appointments
+            </Text>
+
+            <Text style={styles.actionSubtitle}>
+              Manage visits
+            </Text>
+          </Pressable>
+        </View>
+
+        {dashboard.weather && (
+          <>
+            <Text style={styles.sectionTitle}>
+              TRIVANDRUM WEATHER
+            </Text>
+
+            <View style={styles.weatherCard}>
+              <Text style={styles.weatherTitle}>
+                Current outdoor conditions
+              </Text>
+
+              <Text style={styles.weatherValue}>
                 {dashboard.weather.current.temperature_2m}°C
               </Text>
 
@@ -196,24 +290,24 @@ export default function App() {
               <Text style={styles.weatherSuggestion}>
                 {dashboard.weather.suggestion}
               </Text>
-            </>
-          ) : (
-            <Text>Weather unavailable.</Text>
-          )}
-        </View>
+            </View>
+          </>
+        )}
 
-        <Text style={styles.sectionTitle}>TODAY’S ACTIVITY</Text>
+        <Text style={styles.sectionTitle}>
+          TODAY’S ACTIVITY
+        </Text>
 
         <View style={styles.row}>
           <Metric
             title="Steps"
-            value={dashboard?.today.steps.toString() ?? '0'}
-            goal={`Goal: ${dashboard?.goals.dailySteps}`}
+            value={dashboard.today.steps.toString()}
+            goal={`Goal: ${dashboard.goals.dailySteps}`}
           />
 
           <Metric
             title="Active"
-            value={`${dashboard?.today.activeMinutes ?? 0} min`}
+            value={`${dashboard.today.activeMinutes} min`}
             goal="Movement"
           />
         </View>
@@ -221,68 +315,51 @@ export default function App() {
         <View style={styles.row}>
           <Metric
             title="Sleep"
-            value={`${dashboard?.today.sleepHours ?? 0} hrs`}
+            value={`${dashboard.today.sleepHours} hrs`}
             goal="Last night"
           />
 
           <Metric
             title="Calories"
-            value={`${dashboard?.today.caloriesConsumed ?? 0}`}
-            goal={`Goal: ${dashboard?.goals.dailyCalories}`}
+            value={`${dashboard.today.caloriesConsumed}`}
+            goal={`Goal: ${dashboard.goals.dailyCalories}`}
           />
         </View>
 
-        <Text style={styles.sectionTitle}>UPCOMING APPOINTMENT</Text>
+        <Text style={styles.sectionTitle}>
+          UPCOMING APPOINTMENT
+        </Text>
 
         <View style={styles.appointmentCard}>
-          {dashboard?.upcomingAppointment ? (
+          {dashboard.upcomingAppointment ? (
             <>
               <Text style={styles.appointmentDoctor}>
                 {dashboard.upcomingAppointment.doctorName}
               </Text>
 
-              <Text>{dashboard.upcomingAppointment.clinicName}</Text>
-              <Text>{dashboard.upcomingAppointment.reason}</Text>
+              <Text>
+                {dashboard.upcomingAppointment.clinicName}
+              </Text>
+
+              <Text>
+                {dashboard.upcomingAppointment.reason}
+              </Text>
+
+              {dashboard.upcomingAppointment.appointmentDate && (
+                <Text style={styles.appointmentDate}>
+                  {new Date(
+                    dashboard.upcomingAppointment.appointmentDate,
+                  ).toLocaleString()}
+                </Text>
+              )}
             </>
           ) : (
             <Text>No upcoming appointments.</Text>
           )}
         </View>
-
-        <Pressable
-          style={styles.openButton}
-          onPress={() => setShowNutrition(true)}
-        >
-          <Text style={styles.openButtonText}>Open Nutrition</Text>
-        </Pressable>
-
-        <Pressable
-          style={styles.openButton}
-          onPress={() => setShowAppointments(true)}
-        >
-          <Text style={styles.openButtonText}>Open Appointments</Text>
-        </Pressable>
       </ScrollView>
     </SafeAreaView>
   );
-}
-
-function getGreeting() {
-  const hour = new Date().getHours();
-
-  if (hour < 12) {
-    return 'Good morning';
-  }
-
-  if (hour < 17) {
-    return 'Good afternoon';
-  }
-
-  if (hour < 21) {
-    return 'Good evening';
-  }
-
-  return 'Hello';
 }
 
 function Metric({
@@ -317,35 +394,46 @@ const styles = StyleSheet.create({
     gap: 12,
   },
 
+  topRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginTop: 20,
+  },
+
   logo: {
     color: '#0C7C69',
     fontSize: 18,
     fontWeight: '800',
     letterSpacing: 2,
-    marginTop: 20,
+  },
+
+  profileIcon: {
+    width: 42,
+    height: 42,
+    borderRadius: 21,
+    backgroundColor: '#0C7C69',
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+
+  profileIconText: {
+    color: 'white',
+    fontSize: 18,
+    fontWeight: '800',
   },
 
   heading: {
     color: '#163F36',
     fontSize: 30,
     fontWeight: '800',
-    marginTop: 8,
+    marginTop: 15,
   },
 
   subtitle: {
     color: '#607B73',
     fontSize: 15,
     marginTop: 5,
-  },
-
-  logoutButton: {
-    alignSelf: 'flex-end',
-    marginTop: 12,
-  },
-
-  logoutText: {
-    color: '#0C7C69',
-    fontWeight: '800',
   },
 
   scoreCard: {
@@ -373,6 +461,40 @@ const styles = StyleSheet.create({
     marginTop: 5,
   },
 
+  quickActions: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    marginTop: 22,
+    marginBottom: 4,
+  },
+
+  actionCard: {
+    backgroundColor: 'white',
+    width: '48%',
+    minHeight: 125,
+    borderRadius: 16,
+    padding: 16,
+    borderWidth: 1,
+    borderColor: '#E5EFEB',
+  },
+
+  actionIcon: {
+    fontSize: 28,
+    marginBottom: 10,
+  },
+
+  actionTitle: {
+    color: '#163F36',
+    fontSize: 15,
+    fontWeight: '800',
+  },
+
+  actionSubtitle: {
+    color: '#789189',
+    fontSize: 12,
+    marginTop: 5,
+  },
+
   sectionTitle: {
     color: '#658078',
     fontSize: 12,
@@ -383,28 +505,32 @@ const styles = StyleSheet.create({
   },
 
   weatherCard: {
-    backgroundColor: '#E5F3EF',
+    backgroundColor: '#DDF2EB',
     borderRadius: 16,
     padding: 18,
-    marginBottom: 10,
   },
 
-  weatherTemperature: {
-    color: '#163F36',
-    fontSize: 30,
+  weatherTitle: {
+    color: '#30554C',
     fontWeight: '800',
   },
 
+  weatherValue: {
+    color: '#163F36',
+    fontSize: 32,
+    fontWeight: '800',
+    marginTop: 8,
+  },
+
   weatherDetails: {
-    color: '#58736B',
-    marginTop: 4,
+    color: '#607B73',
+    marginTop: 3,
   },
 
   weatherSuggestion: {
     color: '#0C7C69',
     fontWeight: '700',
     marginTop: 12,
-    lineHeight: 20,
   },
 
   row: {
@@ -442,7 +568,7 @@ const styles = StyleSheet.create({
     backgroundColor: 'white',
     borderRadius: 16,
     padding: 18,
-    marginBottom: 10,
+    marginBottom: 30,
   },
 
   appointmentDoctor: {
@@ -452,18 +578,10 @@ const styles = StyleSheet.create({
     marginBottom: 5,
   },
 
-  openButton: {
-    backgroundColor: '#0C7C69',
-    padding: 15,
-    borderRadius: 12,
-    alignItems: 'center',
-    marginTop: 20,
-    marginBottom: 10,
-  },
-
-  openButtonText: {
-    color: 'white',
-    fontWeight: '800',
+  appointmentDate: {
+    color: '#0C7C69',
+    fontWeight: '700',
+    marginTop: 8,
   },
 
   error: {

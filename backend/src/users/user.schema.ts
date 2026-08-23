@@ -3,7 +3,7 @@ import { HydratedDocument } from 'mongoose';
 
 export type UserDocument = HydratedDocument<User>;
 
-@Schema()
+@Schema({ timestamps: true })
 export class User {
   @Prop({ required: true })
   name!: string;
@@ -14,7 +14,19 @@ export class User {
   @Prop({ required: true })
   passwordHash!: string;
 
-  @Prop({ default: 'Improve my health and wellness' })
+  @Prop()
+  age?: number;
+
+  @Prop()
+  gender?: string;
+
+  @Prop()
+  weight?: number;
+
+  @Prop()
+  height?: number;
+
+  @Prop({ default: '' })
   healthGoal!: string;
 }
 

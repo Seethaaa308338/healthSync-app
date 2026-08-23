@@ -31,6 +31,11 @@ export class UsersService {
       name: registerDto.name,
       email: registerDto.email,
       passwordHash,
+      age: registerDto.age,
+      gender: registerDto.gender,
+      weight: registerDto.weight,
+      height: registerDto.height,
+      healthGoal: registerDto.healthGoal,
     });
 
     return this.publicUser(user);
@@ -62,6 +67,10 @@ export class UsersService {
       id: user._id,
       name: user.name,
       email: user.email,
+      age: user.age,
+      gender: user.gender,
+      weight: user.weight,
+      height: user.height,
       healthGoal: user.healthGoal,
     };
   }

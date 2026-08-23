@@ -17,45 +17,117 @@ type AppointmentsScreenProps = {
   onBack: () => void;
 };
 
+type ClinicResult = {
+  id: number;
+  name: string;
+  address: string;
+  latitude: number;
+  longitude: number;
+  type: string;
+};
+
 export default function AppointmentsScreen({
   userId,
   onBack,
 }: AppointmentsScreenProps) {
   const [appointments, setAppointments] = useState<any[]>([]);
+
   const [doctorName, setDoctorName] = useState('');
   const [clinicName, setClinicName] = useState('');
   const [reason, setReason] = useState('');
-  const [loading, setLoading] = useState(false);
-  const [selectedDate, setSelectedDate] = useState(new Date());
-const [showDatePicker, setShowDatePicker] = useState(false);
-const [showTimePicker, setShowTimePicker] = useState(false);
 
+  const [clinicSearch, setClinicSearch] = useState('');
+  const [clinicResults, setClinicResults] = useState<ClinicResult[]>([]);
+  const [searchingClinics, setSearchingClinics] = useState(false);
+
+  const [loading, setLoading] = useState(false);
+
+  const [selectedDate, setSelectedDate] = useState(new Date());
+  const [showDatePicker, setShowDatePicker] = useState(false);
+  const [showTimePicker, setShowTimePicker] = useState(false);
 
   const loadAppointments = async () => {
     const response = await fetch(`${API_URL}/appointments/${userId}`);
     const data = await response.json();
+
+    if (!response.ok) {
+      throw new Error('Could not load appointments');
+    }
+
     setAppointments(data);
   };
 
   useEffect(() => {
-    loadAppointments();
-  }, []);
+    loadAppointments().catch(() => {
+      Alert.alert('Error', 'Could not load appointments.');
+    });
+  }, [userId]);
+
+  const searchClinics = async () => {
+    if (!clinicSearch.trim()) {
+      Alert.alert('Enter clinic', 'Type a clinic or hospital name.');
+      return;
+    }
+
+    setSearchingClinics(true);
+
+    try {
+      const response = await fetch(
+        `${API_URL}/integrations/clinics/search?query=${encodeURIComponent(
+          clinicSearch.trim(),
+        )}`,
+      );
+
+      const data = await response.json();
+
+      if (!response.ok) {
+        throw new Error('Could not search clinics');
+      }
+
+      setClinicResults(data.clinics ?? []);
+
+      if (!data.clinics?.length) {
+        Alert.alert('No results', 'No clinics were found.');
+      }
+    } catch {
+      Alert.alert('Error', 'Could not search for clinics.');
+    } finally {
+      setSearchingClinics(false);
+    }
+  };
+
+  const selectClinic = (clinic: ClinicResult) => {
+    setClinicName(clinic.name);
+    setClinicSearch(clinic.name);
+    setClinicResults([]);
+  };
+
   const handleDateChange = (_event: any, date?: Date) => {
-  setShowDatePicker(false);
+    setShowDatePicker(false);
 
-  if (date) {
-    setSelectedDate(date);
-    setShowTimePicker(true);
-  }
-};
+    if (date) {
+      setSelectedDate(date);
+      setShowTimePicker(true);
+    }
+  };
 
-const handleTimeChange = (_event: any, time?: Date) => {
-  setShowTimePicker(false);
+  const handleTimeChange = (_event: any, time?: Date) => {
+    setShowTimePicker(false);
 
-  if (time) {
-    setSelectedDate(time);
-  }
-};
+    if (time) {
+      const updatedDate = new Date(selectedDate);
+
+      updatedDate.setHours(
+        time.getHours(),
+        time.getMinutes(),
+        0,
+        0,
+      );
+
+      setSelectedDate(updatedDate);
+    }
+  };
+
   const addAppointment = async () => {
     if (!doctorName || !clinicName || !reason) {
       Alert.alert('Missing details', 'Please fill in all fields.');
@@ -65,9 +137,7 @@ const handleTimeChange = (_event: any, time?: Date) => {
     setLoading(true);
 
     try {
-      
-
-      await fetch(`${API_URL}/appointments/${userId}`, {
+      const response = await fetch(`${API_URL}/appointments/${userId}`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -75,18 +145,26 @@ const handleTimeChange = (_event: any, time?: Date) => {
         body: JSON.stringify({
           doctorName,
           clinicName,
-         appointmentDate: selectedDate.toISOString(),
+          appointmentDate: selectedDate.toISOString(),
           reason,
         }),
       });
 
+      if (!response.ok) {
+        throw new Error('Could not add appointment');
+      }
+
       setDoctorName('');
       setClinicName('');
+      setClinicSearch('');
       setReason('');
+      setClinicResults([]);
 
       await loadAppointments();
 
       Alert.alert('Success', 'Appointment added.');
+    } catch {
+      Alert.alert('Error', 'Could not add appointment.');
     } finally {
       setLoading(false);
     }
@@ -99,12 +177,14 @@ const handleTimeChange = (_event: any, time?: Date) => {
       </Pressable>
 
       <Text style={styles.heading}>Appointments</Text>
+
       <Text style={styles.subtitle}>
         Keep track of your upcoming medical visits.
       </Text>
 
       <View style={styles.formCard}>
         <Text style={styles.label}>Doctor name</Text>
+
         <TextInput
           style={styles.input}
           placeholder="Example: Dr Sarah Wilson"
@@ -112,50 +192,91 @@ const handleTimeChange = (_event: any, time?: Date) => {
           onChangeText={setDoctorName}
         />
 
-        <Text style={styles.label}>Clinic name</Text>
+        <Text style={styles.label}>Search nearby clinic</Text>
+
         <TextInput
           style={styles.input}
-          placeholder="Example: City Health Clinic"
+          placeholder="Example: hospital or clinic"
+          value={clinicSearch}
+          onChangeText={setClinicSearch}
+        />
+
+        <Pressable
+          style={styles.searchButton}
+          onPress={searchClinics}
+        >
+          <Text style={styles.buttonText}>
+            {searchingClinics
+              ? 'Searching...'
+              : 'Search clinics in Trivandrum'}
+          </Text>
+        </Pressable>
+
+        {clinicResults.map((clinic) => (
+          <Pressable
+            key={clinic.id}
+            style={styles.resultCard}
+            onPress={() => selectClinic(clinic)}
+          >
+            <Text style={styles.resultName}>{clinic.name}</Text>
+
+            <Text style={styles.resultAddress}>
+              {clinic.address}
+            </Text>
+
+            <Text style={styles.selectText}>Tap to select</Text>
+          </Pressable>
+        ))}
+
+        <Text style={styles.label}>Selected clinic</Text>
+
+        <TextInput
+          style={styles.input}
+          placeholder="Clinic name"
           value={clinicName}
           onChangeText={setClinicName}
         />
 
         <Text style={styles.label}>Reason</Text>
+
         <TextInput
           style={styles.input}
           placeholder="Example: General check-up"
           value={reason}
           onChangeText={setReason}
         />
-        <Text style={styles.label}>Appointment date and time</Text>
 
-<Pressable
-  style={styles.dateButton}
-  onPress={() => setShowDatePicker(true)}
->
-  <Text style={styles.dateText}>
-    {selectedDate.toLocaleString()}
-  </Text>
-</Pressable>
+        <Text style={styles.label}>
+          Appointment date and time
+        </Text>
 
-{showDatePicker && (
-  <DateTimePicker
-    value={selectedDate}
-    mode="date"
-    display="default"
-    minimumDate={new Date()}
-    onChange={handleDateChange}
-  />
-)}
+        <Pressable
+          style={styles.dateButton}
+          onPress={() => setShowDatePicker(true)}
+        >
+          <Text style={styles.dateText}>
+            {selectedDate.toLocaleString()}
+          </Text>
+        </Pressable>
 
-{showTimePicker && (
-  <DateTimePicker
-    value={selectedDate}
-    mode="time"
-    display="default"
-    onChange={handleTimeChange}
-  />
-)}
+        {showDatePicker && (
+          <DateTimePicker
+            value={selectedDate}
+            mode="date"
+            display="default"
+            minimumDate={new Date()}
+            onChange={handleDateChange}
+          />
+        )}
+
+        {showTimePicker && (
+          <DateTimePicker
+            value={selectedDate}
+            mode="time"
+            display="default"
+            onChange={handleTimeChange}
+          />
+        )}
 
         <Pressable style={styles.button} onPress={addAppointment}>
           <Text style={styles.buttonText}>
@@ -164,18 +285,35 @@ const handleTimeChange = (_event: any, time?: Date) => {
         </Pressable>
       </View>
 
-      <Text style={styles.sectionTitle}>UPCOMING APPOINTMENTS</Text>
+      <Text style={styles.sectionTitle}>
+        UPCOMING APPOINTMENTS
+      </Text>
 
-      {appointments.map((appointment) => (
-        <View style={styles.appointmentCard} key={appointment._id}>
-          <Text style={styles.doctor}>{appointment.doctorName}</Text>
-          <Text>{appointment.clinicName}</Text>
-          <Text>{appointment.reason}</Text>
-          <Text style={styles.date}>
-            {new Date(appointment.appointmentDate).toLocaleDateString()}
-          </Text>
-        </View>
-      ))}
+      {appointments.length === 0 ? (
+        <Text style={styles.emptyText}>
+          No upcoming appointments.
+        </Text>
+      ) : (
+        appointments.map((appointment) => (
+          <View
+            style={styles.appointmentCard}
+            key={appointment._id}
+          >
+            <Text style={styles.doctor}>
+              {appointment.doctorName}
+            </Text>
+
+            <Text>{appointment.clinicName}</Text>
+            <Text>{appointment.reason}</Text>
+
+            <Text style={styles.date}>
+              {new Date(
+                appointment.appointmentDate,
+              ).toLocaleString()}
+            </Text>
+          </View>
+        ))
+      )}
     </ScrollView>
   );
 }
@@ -226,6 +364,14 @@ const styles = StyleSheet.create({
     fontSize: 16,
   },
 
+  searchButton: {
+    backgroundColor: '#4C8D80',
+    borderRadius: 10,
+    padding: 13,
+    alignItems: 'center',
+    marginTop: 14,
+  },
+
   button: {
     backgroundColor: '#0C7C69',
     borderRadius: 10,
@@ -237,6 +383,43 @@ const styles = StyleSheet.create({
   buttonText: {
     color: 'white',
     fontWeight: '800',
+  },
+
+  resultCard: {
+    backgroundColor: '#E5F3EF',
+    borderRadius: 12,
+    padding: 14,
+    marginTop: 12,
+  },
+
+  resultName: {
+    color: '#163F36',
+    fontWeight: '800',
+    fontSize: 16,
+  },
+
+  resultAddress: {
+    color: '#607B73',
+    fontSize: 12,
+    marginTop: 5,
+    lineHeight: 18,
+  },
+
+  selectText: {
+    color: '#0C7C69',
+    fontWeight: '800',
+    marginTop: 8,
+  },
+
+  dateButton: {
+    backgroundColor: '#F2F7F4',
+    borderRadius: 10,
+    padding: 14,
+  },
+
+  dateText: {
+    color: '#30554C',
+    fontSize: 15,
   },
 
   sectionTitle: {
@@ -268,14 +451,8 @@ const styles = StyleSheet.create({
     marginTop: 8,
   },
 
-  dateButton: {
-  backgroundColor: '#F2F7F4',
-  borderRadius: 10,
-  padding: 14,
-},
-
-dateText: {
-  color: '#30554C',
-  fontSize: 15,
-},
+  emptyText: {
+    color: '#607B73',
+    marginBottom: 30,
+  },
 });
