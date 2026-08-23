@@ -6,7 +6,7 @@ import { UsersModule } from './users/users.module';
 import { NutritionModule } from './nutrition/nutrition.module';
 import { AppointmentModule } from './appointments/appointment.module';
 import { DashboardModule } from './dashboard/dashboard.module';
-
+import { IntegrationsModule } from './integrations/integrations.module';
 
 @Module({
   imports: [
@@ -26,6 +26,7 @@ import { DashboardModule } from './dashboard/dashboard.module';
     NutritionModule,
     AppointmentModule,
     DashboardModule,
+    IntegrationsModule,
   ],
   controllers: [AppController],
 })
