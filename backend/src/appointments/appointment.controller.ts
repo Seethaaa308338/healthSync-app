@@ -4,10 +4,14 @@ import {
   Get,
   Param,
   Post,
+  UseGuards,
 } from '@nestjs/common';
+
+import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { CreateAppointmentDto } from './appointment.dto';
 import { AppointmentService } from './appointment.service';
 
+@UseGuards(JwtAuthGuard)
 @Controller('appointments')
 export class AppointmentController {
   constructor(

@@ -10,80 +10,60 @@ import {
 } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 
-import AppointmentsScreen from './screens/AppointmentsScreen';
+import {
+  apiRequest,
+  setAccessToken,
+  setUnauthorizedHandler,
+} from './api';
 import LoginScreen, { LoggedInUser } from './screens/LoginScreen';
 import NutritionScreen from './screens/NutritionScreen';
+import AppointmentsScreen from './screens/AppointmentsScreen';
 import ProfileScreen from './screens/ProfileScreen';
 
-const API_URL = 'http://10.0.2.2:3000';
-
-const getGreeting = () => {
-  const hour = new Date().getHours();
-
-  if (hour < 12) {
-    return 'Good morning';
-  }
-
-  if (hour < 17) {
-    return 'Good afternoon';
-  }
-
-  if (hour < 21) {
-    return 'Good evening';
-  }
-
-  return 'Hello';
-};
-
-type DashboardData = {
-  today: {
-    steps: number;
-    activeMinutes: number;
-    sleepHours: number;
-    caloriesConsumed: number;
-    proteinConsumed: number;
-  };
-
-  goals: {
-    dailySteps: number;
-    dailyCalories: number;
-  };
-
-  upcomingAppointment: {
-    doctorName: string;
-    clinicName: string;
-    reason: string;
-    appointmentDate?: string;
-  } | null;
-
-  weather?: {
-    current: {
-      temperature_2m: number;
-      apparent_temperature: number;
-      relative_humidity_2m: number;
-      wind_speed_10m: number;
-    };
-    suggestion: string;
-  };
-};
-
 export default function App() {
-  const [dashboard, setDashboard] =
-    useState<DashboardData | null>(null);
-
+  const [user, setUser] = useState<LoggedInUser | null>(null);
+  const [dashboard, setDashboard] = useState<any>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
 
+  const [showProfile, setShowProfile] = useState(false);
   const [showNutrition, setShowNutrition] = useState(false);
   const [showAppointments, setShowAppointments] = useState(false);
-  const [showProfile, setShowProfile] = useState(false);
 
-  const [user, setUser] = useState<LoggedInUser | null>(null);
+  const getGreeting = () => {
+    const hour = new Date().getHours();
+
+    if (hour < 12) {
+      return 'Good morning';
+    }
+
+    if (hour < 17) {
+      return 'Good afternoon';
+    }
+
+    return 'Good evening';
+  };
+
+  const handleLogout = () => {
+    setAccessToken(null);
+    setUser(null);
+    setDashboard(null);
+    setShowProfile(false);
+    setShowNutrition(false);
+    setShowAppointments(false);
+    setError('');
+  };
 
   useEffect(() => {
-    if (!user) {
-      setDashboard(null);
-      setLoading(false);
+    setUnauthorizedHandler(handleLogout);
+
+    return () => {
+      setUnauthorizedHandler(null);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!user || showProfile || showNutrition || showAppointments) {
       return;
     }
 
@@ -92,15 +72,7 @@ export default function App() {
       setError('');
 
       try {
-        const response = await fetch(
-          `${API_URL}/dashboard/${user.id}`,
-        );
-
-        if (!response.ok) {
-          throw new Error('Could not load dashboard');
-        }
-
-        const data = await response.json();
+        const data = await apiRequest(`/dashboard/${user.id}`);
         setDashboard(data);
       } catch {
         setError('Could not connect to the backend');
@@ -110,19 +82,11 @@ export default function App() {
     };
 
     loadDashboard();
-  }, [user, showNutrition, showAppointments]);
+  }, [user, showProfile, showNutrition, showAppointments]);
 
   const handleLogin = (loggedInUser: LoggedInUser) => {
+    setAccessToken(loggedInUser.accessToken);
     setUser(loggedInUser);
-    setDashboard(null);
-    setShowProfile(false);
-    setShowNutrition(false);
-    setShowAppointments(false);
-    setError('');
-  };
-
-  const handleLogout = () => {
-    setUser(null);
     setDashboard(null);
     setShowProfile(false);
     setShowNutrition(false);
@@ -205,15 +169,13 @@ export default function App() {
             onPress={() => setShowProfile(true)}
           >
             <Text style={styles.profileIconText}>
-              {user.name
-                ? user.name.charAt(0).toUpperCase()
-                : 'U'}
+              {user.name ? user.name.charAt(0).toUpperCase() : 'U'}
             </Text>
           </Pressable>
         </View>
 
         <Text style={styles.heading}>
-          {getGreeting()} {user.name || 'there'} 👋
+          {getGreeting()} {user.name || 'there'}
         </Text>
 
         <Text style={styles.subtitle}>
@@ -221,13 +183,9 @@ export default function App() {
         </Text>
 
         <View style={styles.scoreCard}>
-          <Text style={styles.cardLabel}>TODAY’S WELLNESS</Text>
-
+          <Text style={styles.cardLabel}>TODAY'S WELLNESS</Text>
           <Text style={styles.score}>Good progress</Text>
-
-          <Text style={styles.whiteText}>
-            Keep building healthy habits.
-          </Text>
+          <Text style={styles.whiteText}>Keep building healthy habits.</Text>
         </View>
 
         <View style={styles.quickActions}>
@@ -235,38 +193,24 @@ export default function App() {
             style={styles.actionCard}
             onPress={() => setShowNutrition(true)}
           >
-            <Text style={styles.actionIcon}>🍽️</Text>
-
-            <Text style={styles.actionTitle}>
-              Track nutrition
-            </Text>
-
-            <Text style={styles.actionSubtitle}>
-              Log your meals
-            </Text>
+            <Text style={styles.actionIcon}>Nutrition</Text>
+            <Text style={styles.actionTitle}>Track nutrition</Text>
+            <Text style={styles.actionSubtitle}>Log your meals</Text>
           </Pressable>
 
           <Pressable
             style={styles.actionCard}
             onPress={() => setShowAppointments(true)}
           >
-            <Text style={styles.actionIcon}>📅</Text>
-
-            <Text style={styles.actionTitle}>
-              Appointments
-            </Text>
-
-            <Text style={styles.actionSubtitle}>
-              Manage visits
-            </Text>
+            <Text style={styles.actionIcon}>Appointments</Text>
+            <Text style={styles.actionTitle}>Appointments</Text>
+            <Text style={styles.actionSubtitle}>Manage visits</Text>
           </Pressable>
         </View>
 
         {dashboard.weather && (
           <>
-            <Text style={styles.sectionTitle}>
-              TRIVANDRUM WEATHER
-            </Text>
+            <Text style={styles.sectionTitle}>TRIVANDRUM WEATHER</Text>
 
             <View style={styles.weatherCard}>
               <Text style={styles.weatherTitle}>
@@ -278,13 +222,11 @@ export default function App() {
               </Text>
 
               <Text style={styles.weatherDetails}>
-                Feels like{' '}
-                {dashboard.weather.current.apparent_temperature}°C
+                Feels like {dashboard.weather.current.apparent_temperature}°C
               </Text>
 
               <Text style={styles.weatherDetails}>
-                Humidity:{' '}
-                {dashboard.weather.current.relative_humidity_2m}%
+                Humidity: {dashboard.weather.current.relative_humidity_2m}%
               </Text>
 
               <Text style={styles.weatherSuggestion}>
@@ -294,9 +236,7 @@ export default function App() {
           </>
         )}
 
-        <Text style={styles.sectionTitle}>
-          TODAY’S ACTIVITY
-        </Text>
+        <Text style={styles.sectionTitle}>TODAY'S ACTIVITY</Text>
 
         <View style={styles.row}>
           <Metric
@@ -326,9 +266,7 @@ export default function App() {
           />
         </View>
 
-        <Text style={styles.sectionTitle}>
-          UPCOMING APPOINTMENT
-        </Text>
+        <Text style={styles.sectionTitle}>UPCOMING APPOINTMENT</Text>
 
         <View style={styles.appointmentCard}>
           {dashboard.upcomingAppointment ? (
@@ -337,13 +275,8 @@ export default function App() {
                 {dashboard.upcomingAppointment.doctorName}
               </Text>
 
-              <Text>
-                {dashboard.upcomingAppointment.clinicName}
-              </Text>
-
-              <Text>
-                {dashboard.upcomingAppointment.reason}
-              </Text>
+              <Text>{dashboard.upcomingAppointment.clinicName}</Text>
+              <Text>{dashboard.upcomingAppointment.reason}</Text>
 
               {dashboard.upcomingAppointment.appointmentDate && (
                 <Text style={styles.appointmentDate}>
@@ -479,7 +412,9 @@ const styles = StyleSheet.create({
   },
 
   actionIcon: {
-    fontSize: 28,
+    color: '#0C7C69',
+    fontSize: 14,
+    fontWeight: '800',
     marginBottom: 10,
   },
 

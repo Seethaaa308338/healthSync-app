@@ -3,9 +3,13 @@ import {
   Controller,
   Get,
   Query,
+  UseGuards,
 } from '@nestjs/common';
+
+import { JwtAuthGuard } from '../../auth/jwt-auth.guard';
 import { ClinicService } from './clinic.service';
 
+@UseGuards(JwtAuthGuard)
 @Controller('integrations/clinics')
 export class ClinicController {
   constructor(private readonly clinicService: ClinicService) {}

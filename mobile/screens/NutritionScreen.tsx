@@ -9,7 +9,7 @@ import {
   View,
 } from 'react-native';
 
-const API_URL = 'http://10.0.2.2:3000';
+import { apiRequest } from '../api';
 
 type NutritionScreenProps = {
   userId: string;
@@ -27,28 +27,30 @@ type FoodResult = {
   fat: number | null;
 };
 
+type NutritionEntry = {
+  _id: string;
+  foodName: string;
+  calories: number;
+  protein?: number;
+};
+
 export default function NutritionScreen({
   userId,
   onBack,
 }: NutritionScreenProps) {
-  const [entries, setEntries] = useState<any[]>([]);
-
+  const [entries, setEntries] = useState<NutritionEntry[]>([]);
   const [foodName, setFoodName] = useState('');
   const [calories, setCalories] = useState('');
   const [protein, setProtein] = useState('');
   const [carbohydrates, setCarbohydrates] = useState('');
-
   const [foodResults, setFoodResults] = useState<FoodResult[]>([]);
   const [searching, setSearching] = useState(false);
   const [loading, setLoading] = useState(false);
 
   const loadNutrition = async () => {
-    const response = await fetch(`${API_URL}/nutrition/${userId}`);
-    const data = await response.json();
-
-    if (!response.ok) {
-      throw new Error('Could not load nutrition entries');
-    }
+    const data = await apiRequest<NutritionEntry[]>(
+      `/nutrition/${userId}`,
+    );
 
     setEntries(data);
   };
@@ -68,17 +70,11 @@ export default function NutritionScreen({
     setSearching(true);
 
     try {
-      const response = await fetch(
-        `${API_URL}/integrations/food/search?query=${encodeURIComponent(
+      const data = await apiRequest<{ products?: FoodResult[] }>(
+        `/integrations/food/search?query=${encodeURIComponent(
           foodName.trim(),
         )}`,
       );
-
-      const data = await response.json();
-
-      if (!response.ok) {
-        throw new Error('Could not search food database');
-      }
 
       setFoodResults(data.products ?? []);
 
@@ -118,11 +114,8 @@ export default function NutritionScreen({
     setLoading(true);
 
     try {
-      const response = await fetch(`${API_URL}/nutrition/${userId}`, {
+      await apiRequest(`/nutrition/${userId}`, {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
         body: JSON.stringify({
           foodName,
           calories: Number(calories),
@@ -131,10 +124,6 @@ export default function NutritionScreen({
           mealType: 'other',
         }),
       });
-
-      if (!response.ok) {
-        throw new Error('Could not add food');
-      }
 
       setFoodName('');
       setCalories('');
@@ -154,7 +143,7 @@ export default function NutritionScreen({
   return (
     <ScrollView style={styles.container}>
       <Pressable onPress={onBack}>
-        <Text style={styles.back}>← Back to dashboard</Text>
+        <Text style={styles.back}>Back to dashboard</Text>
       </Pressable>
 
       <Text style={styles.heading}>Nutrition</Text>
@@ -173,7 +162,11 @@ export default function NutritionScreen({
           onChangeText={setFoodName}
         />
 
-        <Pressable style={styles.searchButton} onPress={searchFood}>
+        <Pressable
+          style={styles.searchButton}
+          onPress={searchFood}
+          disabled={searching}
+        >
           <Text style={styles.buttonText}>
             {searching ? 'Searching...' : 'Search food database'}
           </Text>
@@ -230,7 +223,11 @@ export default function NutritionScreen({
           onChangeText={setCarbohydrates}
         />
 
-        <Pressable style={styles.button} onPress={addFood}>
+        <Pressable
+          style={styles.button}
+          onPress={addFood}
+          disabled={loading}
+        >
           <Text style={styles.buttonText}>
             {loading ? 'Adding...' : 'Add food'}
           </Text>

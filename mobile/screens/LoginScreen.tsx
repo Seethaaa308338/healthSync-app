@@ -10,10 +10,10 @@ import {
   View,
 } from 'react-native';
 import { Picker } from '@react-native-picker/picker';
-
-const API_URL = 'http://10.0.2.2:3000';
+import { apiRequest } from '../api';
 
 export type LoggedInUser = {
+  accessToken: string;
   id: string;
   name: string;
   email: string;
@@ -161,23 +161,10 @@ export default function LoginScreen({ onLogin }: LoginScreenProps) {
               password,
             };
 
-      const response = await fetch(`${API_URL}/users/${mode}`, {
+      const data = await apiRequest(`/users/${mode}`, {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
         body: JSON.stringify(requestBody),
       });
-
-      const data = await response.json();
-
-      if (!response.ok) {
-        const message = Array.isArray(data.message)
-          ? data.message.join('\n')
-          : data.message || 'Could not continue';
-
-        throw new Error(message);
-      }
 
       if (mode === 'register') {
         Alert.alert(
@@ -195,7 +182,12 @@ export default function LoginScreen({ onLogin }: LoginScreenProps) {
         setPassword('');
         setErrors({});
       } else {
+        if (!data.accessToken) {
+          throw new Error('Login did not return access token');
+        }
+
         onLogin({
+          accessToken: data.accessToken,
           id: String(data.id),
           name: data.name ?? '',
           email: data.email ?? email,
@@ -276,16 +268,10 @@ export default function LoginScreen({ onLogin }: LoginScreenProps) {
                 selectedValue={gender}
                 onValueChange={(value) => setGender(value)}
               >
-                <Picker.Item
-                  label="Select gender"
-                  value=""
-                />
+                <Picker.Item label="Select gender" value="" />
                 <Picker.Item label="Male" value="Male" />
                 <Picker.Item label="Female" value="Female" />
-                <Picker.Item
-                  label="Non-binary"
-                  value="Non-binary"
-                />
+                <Picker.Item label="Non-binary" value="Non-binary" />
                 <Picker.Item
                   label="Prefer not to say"
                   value="Prefer not to say"
@@ -334,10 +320,7 @@ export default function LoginScreen({ onLogin }: LoginScreenProps) {
                 selectedValue={healthGoal}
                 onValueChange={(value) => setHealthGoal(value)}
               >
-                <Picker.Item
-                  label="Select health goal"
-                  value=""
-                />
+                <Picker.Item label="Select health goal" value="" />
 
                 {healthGoals.map((goal) => (
                   <Picker.Item
@@ -386,7 +369,11 @@ export default function LoginScreen({ onLogin }: LoginScreenProps) {
           <Text style={styles.error}>{errors.password}</Text>
         )}
 
-        <Pressable style={styles.button} onPress={submit}>
+        <Pressable
+          style={styles.button}
+          onPress={submit}
+          disabled={loading}
+        >
           <Text style={styles.buttonText}>
             {loading
               ? 'Please wait...'

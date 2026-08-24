@@ -4,6 +4,7 @@ import {
   UnauthorizedException,
 } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
+import { JwtService } from '@nestjs/jwt';
 import * as bcrypt from 'bcrypt';
 import { Model } from 'mongoose';
 import { LoginDto, RegisterDto } from './users.dto';
@@ -14,6 +15,7 @@ export class UsersService {
   constructor(
     @InjectModel(User.name)
     private readonly userModel: Model<UserDocument>,
+    private readonly jwtService: JwtService,
   ) {}
 
   async register(registerDto: RegisterDto) {
@@ -59,12 +61,20 @@ export class UsersService {
       throw new UnauthorizedException('Invalid email or password');
     }
 
-    return this.publicUser(user);
+    const accessToken = await this.jwtService.signAsync({
+      sub: user._id.toString(),
+      email: user.email,
+    });
+
+    return {
+      accessToken,
+      ...this.publicUser(user),
+    };
   }
 
   private publicUser(user: UserDocument) {
     return {
-      id: user._id,
+      id: user._id.toString(),
       name: user.name,
       email: user.email,
       age: user.age,

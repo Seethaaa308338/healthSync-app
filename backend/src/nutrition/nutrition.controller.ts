@@ -4,10 +4,14 @@ import {
   Get,
   Param,
   Post,
+  UseGuards,
 } from '@nestjs/common';
+
+import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { CreateNutritionDto } from './nutrition.dto';
 import { NutritionService } from './nutrition.service';
 
+@UseGuards(JwtAuthGuard)
 @Controller('nutrition')
 export class NutritionController {
   constructor(

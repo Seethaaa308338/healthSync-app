@@ -10,7 +10,7 @@ import {
 } from 'react-native';
 import DateTimePicker from '@react-native-community/datetimepicker';
 
-const API_URL = 'http://10.0.2.2:3000';
+import { apiRequest } from '../api';
 
 type AppointmentsScreenProps = {
   userId: string;
@@ -26,33 +26,34 @@ type ClinicResult = {
   type: string;
 };
 
+type Appointment = {
+  _id: string;
+  doctorName: string;
+  clinicName: string;
+  reason: string;
+  appointmentDate: string;
+};
+
 export default function AppointmentsScreen({
   userId,
   onBack,
 }: AppointmentsScreenProps) {
-  const [appointments, setAppointments] = useState<any[]>([]);
-
+  const [appointments, setAppointments] = useState<Appointment[]>([]);
   const [doctorName, setDoctorName] = useState('');
   const [clinicName, setClinicName] = useState('');
   const [reason, setReason] = useState('');
-
   const [clinicSearch, setClinicSearch] = useState('');
   const [clinicResults, setClinicResults] = useState<ClinicResult[]>([]);
   const [searchingClinics, setSearchingClinics] = useState(false);
-
   const [loading, setLoading] = useState(false);
-
   const [selectedDate, setSelectedDate] = useState(new Date());
   const [showDatePicker, setShowDatePicker] = useState(false);
   const [showTimePicker, setShowTimePicker] = useState(false);
 
   const loadAppointments = async () => {
-    const response = await fetch(`${API_URL}/appointments/${userId}`);
-    const data = await response.json();
-
-    if (!response.ok) {
-      throw new Error('Could not load appointments');
-    }
+    const data = await apiRequest<Appointment[]>(
+      `/appointments/${userId}`,
+    );
 
     setAppointments(data);
   };
@@ -72,17 +73,11 @@ export default function AppointmentsScreen({
     setSearchingClinics(true);
 
     try {
-      const response = await fetch(
-        `${API_URL}/integrations/clinics/search?query=${encodeURIComponent(
+      const data = await apiRequest<{ clinics?: ClinicResult[] }>(
+        `/integrations/clinics/search?query=${encodeURIComponent(
           clinicSearch.trim(),
         )}`,
       );
-
-      const data = await response.json();
-
-      if (!response.ok) {
-        throw new Error('Could not search clinics');
-      }
 
       setClinicResults(data.clinics ?? []);
 
@@ -137,11 +132,8 @@ export default function AppointmentsScreen({
     setLoading(true);
 
     try {
-      const response = await fetch(`${API_URL}/appointments/${userId}`, {
+      await apiRequest(`/appointments/${userId}`, {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
         body: JSON.stringify({
           doctorName,
           clinicName,
@@ -149,10 +141,6 @@ export default function AppointmentsScreen({
           reason,
         }),
       });
-
-      if (!response.ok) {
-        throw new Error('Could not add appointment');
-      }
 
       setDoctorName('');
       setClinicName('');
@@ -204,6 +192,7 @@ export default function AppointmentsScreen({
         <Pressable
           style={styles.searchButton}
           onPress={searchClinics}
+          disabled={searchingClinics}
         >
           <Text style={styles.buttonText}>
             {searchingClinics
@@ -246,9 +235,7 @@ export default function AppointmentsScreen({
           onChangeText={setReason}
         />
 
-        <Text style={styles.label}>
-          Appointment date and time
-        </Text>
+        <Text style={styles.label}>Appointment date and time</Text>
 
         <Pressable
           style={styles.dateButton}
@@ -278,16 +265,18 @@ export default function AppointmentsScreen({
           />
         )}
 
-        <Pressable style={styles.button} onPress={addAppointment}>
+        <Pressable
+          style={styles.button}
+          onPress={addAppointment}
+          disabled={loading}
+        >
           <Text style={styles.buttonText}>
             {loading ? 'Adding...' : 'Add appointment'}
           </Text>
         </Pressable>
       </View>
 
-      <Text style={styles.sectionTitle}>
-        UPCOMING APPOINTMENTS
-      </Text>
+      <Text style={styles.sectionTitle}>UPCOMING APPOINTMENTS</Text>
 
       {appointments.length === 0 ? (
         <Text style={styles.emptyText}>
@@ -324,46 +313,39 @@ const styles = StyleSheet.create({
     padding: 20,
     backgroundColor: '#F4F8F6',
   },
-
   back: {
     color: '#0C7C69',
     fontWeight: '700',
     marginTop: 20,
   },
-
   heading: {
     color: '#163F36',
     fontSize: 30,
     fontWeight: '800',
     marginTop: 24,
   },
-
   subtitle: {
     color: '#607B73',
     marginTop: 5,
   },
-
   formCard: {
     backgroundColor: 'white',
     borderRadius: 16,
     padding: 18,
     marginTop: 24,
   },
-
   label: {
     color: '#30554C',
     fontWeight: '700',
     marginTop: 10,
     marginBottom: 6,
   },
-
   input: {
     backgroundColor: '#F2F7F4',
     borderRadius: 10,
     padding: 13,
     fontSize: 16,
   },
-
   searchButton: {
     backgroundColor: '#4C8D80',
     borderRadius: 10,
@@ -371,7 +353,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     marginTop: 14,
   },
-
   button: {
     backgroundColor: '#0C7C69',
     borderRadius: 10,
@@ -379,49 +360,41 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     marginTop: 20,
   },
-
   buttonText: {
     color: 'white',
     fontWeight: '800',
   },
-
   resultCard: {
     backgroundColor: '#E5F3EF',
     borderRadius: 12,
     padding: 14,
     marginTop: 12,
   },
-
   resultName: {
     color: '#163F36',
     fontWeight: '800',
     fontSize: 16,
   },
-
   resultAddress: {
     color: '#607B73',
     fontSize: 12,
     marginTop: 5,
     lineHeight: 18,
   },
-
   selectText: {
     color: '#0C7C69',
     fontWeight: '800',
     marginTop: 8,
   },
-
   dateButton: {
     backgroundColor: '#F2F7F4',
     borderRadius: 10,
     padding: 14,
   },
-
   dateText: {
     color: '#30554C',
     fontSize: 15,
   },
-
   sectionTitle: {
     color: '#658078',
     fontSize: 12,
@@ -430,27 +403,23 @@ const styles = StyleSheet.create({
     marginTop: 26,
     marginBottom: 10,
   },
-
   appointmentCard: {
     backgroundColor: 'white',
     padding: 16,
     borderRadius: 14,
     marginBottom: 10,
   },
-
   doctor: {
     color: '#163F36',
     fontWeight: '800',
     fontSize: 16,
     marginBottom: 5,
   },
-
   date: {
     color: '#0C7C69',
     fontWeight: '700',
     marginTop: 8,
   },
-
   emptyText: {
     color: '#607B73',
     marginBottom: 30,

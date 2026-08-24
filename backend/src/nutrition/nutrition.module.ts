@@ -1,5 +1,7 @@
 import { Module } from '@nestjs/common';
 import { MongooseModule } from '@nestjs/mongoose';
+
+import { AuthModule } from '../auth/auth.module';
 import { NutritionController } from './nutrition.controller';
 import { NutritionService } from './nutrition.service';
 import {
@@ -9,6 +11,7 @@ import {
 
 @Module({
   imports: [
+    AuthModule,
     MongooseModule.forFeature([
       {
         name: NutritionLog.name,
@@ -20,4 +23,4 @@ import {
   providers: [NutritionService],
   exports: [NutritionService],
 })
-export class NutritionModule{}
+export class NutritionModule {}
